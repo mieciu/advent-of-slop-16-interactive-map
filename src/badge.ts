@@ -72,6 +72,13 @@ const css = `
     gap: 0.5em;
     padding: 0.4rem 0.75rem;
   }
+  nav { top: 16px; right: 24px; border: 1px solid #454b40; border-radius: 4px; background: #222820; font: 500 11px/1.2 system-ui,sans-serif; }
+  nav a, nav button { padding: 6px 8px; color: #d3d6c8; }
+  .day { background: #3a4034; color: #efd071; }
+  .name { color: #d3d6c8; }
+  .share { background: #353c30; color: #efd071; border-radius: 0 3px 3px 0; }
+  .menu { background: #232a23; }
+  @media(max-width:700px){nav{top:13px;right:12px;font-size:10px}nav a,nav button{padding:5px}.name{display:none}}
   svg {
     width: 1em;
     height: 1em;
