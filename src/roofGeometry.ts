@@ -94,7 +94,14 @@ export function decodeRoofSurvey(buffer: ArrayBuffer, buildings: readonly Buildi
     walls: (index: number) => records.get(index)?.walls,
 
     /** Batch the terrain-aligned roof atlas into one draw call per image. */
-    meshes(aerial: Texture, core: Texture, bounds: Bounds, coreBounds: Bounds, photoOffset?: PhotoOffset) {
+    meshes(
+      aerial: Texture,
+      core: Texture,
+      bounds: Bounds,
+      coreBounds: Bounds,
+      photoOffset?: PhotoOffset,
+      custom?: ReadonlySet<number>,
+    ) {
       const batches = [aerial, core].map((texture) => ({
         texture,
         position: [] as number[],
@@ -102,6 +109,7 @@ export function decodeRoofSurvey(buffer: ArrayBuffer, buildings: readonly Buildi
         faces: [] as number[],
       }))
       for (const [index, { vertices, indices }] of records) {
+        if (custom?.has(index)) continue
         let detail = true
         for (let i = 0; i < vertices.length; i += 3) {
           const x = vertices[i]! / 10,

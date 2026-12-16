@@ -39,6 +39,19 @@ export const places: Place[] = [
       'A six-storey residential block beside Marymoncka, across the tram corridor from the open triangle and a short walk from Dolinka Marymoncka.',
   },
   {
+    id: 'metro',
+    name: 'Metro Słodowiec',
+    category: 'M1 station entrance',
+    icon: 'train',
+    x: -202.285,
+    z: 66.38,
+    pinHeight: 6.1,
+    distance: 56,
+    angle: 0.61,
+    detail:
+      'Two low pavilions stand at opposite ends of the station. The southern square faces the recessed sliding doors and the blue Słodowiec sign. Enter GTA walk to approach on foot.',
+  },
+  {
     id: 'dolinka',
     name: 'Dolinka Marymoncka',
     category: 'Valley park',

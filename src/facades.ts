@@ -355,12 +355,14 @@ export function createFacades(
   buildings: Building[],
   survey?: Survey,
   facadePaint?: (index: number) => string | undefined,
+  custom?: ReadonlySet<number>,
 ) {
   const group = new THREE.Group()
   const batches = new Map<Skin, Batch>()
   const solidDetails = blank()
   const flashing = new THREE.Color('#b6b8b6')
   buildings.forEach((b, index) => {
+    if (custom?.has(index)) return
     const [cx, cz] = centerOf(b.r[0]!)
     const mary = Math.hypot(cx - 7.7, cz - 48.9) < 5 || Math.hypot(cx + 16, cz - 31.5) < 5
     const city = b.k === 3

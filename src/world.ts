@@ -3,6 +3,10 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { decodeRoofSurvey, type RoofSurvey } from './roofGeometry'
 import { facadePaint, roofPhotoOffset } from './buildingCorrections'
 import { createFacades } from './facades'
+import { makeMetro, isPavilion } from './metro'
+import { winterSurface } from './seasons'
+import { streetWalk } from './walk'
+import { makeSky } from './sky'
 import { makePonds } from './ponds'
 import { makeTrees } from './vegetation'
 import { places, type Place } from './places'
@@ -47,9 +51,10 @@ function buildCity(
   // Paint samples and local photo offsets belong to this particular footprint revision.
   const registered = survey.footprintRevision === 3567308005
   const correctedUV = registered ? roofPhotoOffset : undefined
+  const custom = new Set(buildings.flatMap((b, i) => (isPavilion(b.r[0]!) ? [i] : [])))
   const roofs = [emptyBatch(), emptyBatch()]
   for (const [index, b] of buildings.entries()) {
-    if (survey.has(index)) continue
+    if (survey.has(index) || custom.has(index)) continue
     const top = b.y + b.h
     const rings = b.r.map((r) => r.map(([x, z]) => new T.Vector2(x, z)))
     const triangles = T.ShapeUtils.triangulateShape(rings[0]!, rings.slice(1)),
@@ -65,11 +70,11 @@ function buildCity(
       }
   }
   const group = new T.Group()
-  group.add(createFacades(buildings, survey, registered ? facadePaint : undefined))
+  group.add(createFacades(buildings, survey, registered ? facadePaint : undefined, custom))
   roofs.forEach((batch, i) =>
     group.add(mesh(batch, new T.MeshBasicMaterial({ map: i ? core : aerial, side: T.DoubleSide }))),
   )
-  group.add(...survey.meshes(aerial, core, bounds, coreBounds, correctedUV))
+  group.add(...survey.meshes(aerial, core, bounds, coreBounds, correctedUV, custom))
   return group
 }
 
@@ -131,7 +136,19 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
   sun.position.set(-500, 650, 300)
   scene.add(sun)
   const city = buildCity(buildings, aerial, core, data.bounds, decodeRoofSurvey(rawRoofs, buildings))
-  scene.add(city, trees.object, makePonds(data.water, floor))
+  const [metro, paving] = await Promise.all([
+    makeMetro(floor, core),
+    textures.loadAsync('./map/metro-paving.png'),
+  ])
+  const cold = { value: 0 }
+  const roofMaterials = city.children.slice(1).map((obj) => (obj as T.Mesh).material as T.MeshBasicMaterial)
+  roofMaterials.push(metro.roof)
+  for (const mat of roofMaterials) winterSurface(mat, cold, true)
+  const sky = makeSky()
+  scene.add(city, metro.group, sky.mesh, trees.object, makePonds(data.water, floor))
+  const walker = streetWalk(canvas, camera, data, buildings, floor)
+  const previousCamera = new T.Vector3(),
+    previousTarget = new T.Vector3()
   const terrain = new T.PlaneGeometry(x1 - x0, z1 - z0, (nx - 1) / 2, (nz - 1) / 2)
   terrain.rotateX(-Math.PI / 2)
   terrain.translate((x0 + x1) / 2, 0, (z0 + z1) / 2)
@@ -144,6 +161,7 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
   // Share the surface grid between the neighbourhood image and its higher-resolution centre.
   groundMaterial.onBeforeCompile = (shader) => {
     shader.uniforms.corePhoto = { value: core }
+    shader.uniforms.pavingMask = { value: paving }
     shader.vertexShader =
       'varying vec2 worldXZ;\n' +
       shader.vertexShader.replace(
@@ -151,7 +169,7 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
         '#include <begin_vertex>\n worldXZ = position.xz;',
       )
     shader.fragmentShader =
-      'varying vec2 worldXZ; uniform sampler2D corePhoto;\n' +
+      'varying vec2 worldXZ; uniform sampler2D corePhoto, pavingMask;\n' +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -159,13 +177,30 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
       if(all(greaterThanEqual(cuv,vec2(0.0))) && all(lessThanEqual(cuv,vec2(1.0)))) {
         float edge=min(min(cuv.x,1.0-cuv.x),min(cuv.y,1.0-cuv.y));
         diffuseColor.rgb=mix(diffuseColor.rgb, diffuse*texture2D(corePhoto,vec2(cuv.x,1.0-cuv.y)).rgb,smoothstep(0.0,0.015,edge));
+      }
+      vec2 puv=(worldXZ-vec2(-379.,-81.))/vec2(225.,197.);
+      if(all(greaterThan(puv,vec2(0.))) && all(lessThan(puv,vec2(1.)))) {
+        float nearView=1.-smoothstep(20.,100.,length(cameraPosition.xz-worldXZ)+abs(cameraPosition.y-8.));
+        float mixPave=nearView*texture2D(pavingMask,vec2(puv.x,1.-puv.y)).r;
+        vec2 tile=vec2(dot(worldXZ,vec2(.602,-.798)),dot(worldXZ,vec2(.798,.602)))/vec2(.23,.115);
+        tile.x+=.5*mod(floor(tile.y),2.);
+        vec2 gap=min(fract(tile),1.-fract(tile)), fw=max(fwidth(tile),vec2(.015));
+        vec2 edges=smoothstep(vec2(.012),.04+fw,gap);
+        float joint=mix(1.,edges.x*edges.y,1.-smoothstep(.2,1.3,max(fw.x,fw.y)));
+        float speck=fract(sin(dot(mod(floor(tile),300.),vec2(12.9,37.7)))*4375.5);
+        float shade=clamp(dot(diffuseColor.rgb,vec3(.21,.72,.07))+.34,.42,1.);
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vec3(.65,.62,.56)*shade*(.86+.13*speck)*(.76+.24*joint),mixPave);
       }`,
       )
   }
+  groundMaterial.name = 'local'
+  winterSurface(groundMaterial, cold, false)
   scene.add(new T.Mesh(terrain, groundMaterial))
   const outer = new T.PlaneGeometry(0.104 * 68260, 0.056 * 111270)
   outer.rotateX(-Math.PI / 2)
   const distant = new T.Mesh(outer, new T.MeshBasicMaterial({ map: context }))
+  distant.material.name = 'context'
+  winterSurface(distant.material, cold, false)
   distant.position.set(0.001 * 68260, -4, 0.001 * 111270)
   scene.add(distant)
   const controls = new OrbitControls(camera, canvas)
@@ -173,7 +208,7 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
   controls.dampingFactor = 0.15
   controls.maxPolarAngle = Math.PI * 0.405
   controls.minPolarAngle = 0.001
-  controls.minDistance = 75
+  controls.minDistance = 36
   controls.maxDistance = 1220
   controls.screenSpacePanning = false
   controls.rotateSpeed = 0.55
@@ -185,7 +220,7 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, w < 700 ? 1.4 : 1.75))
     renderer.setSize(w, h, false)
     camera.aspect = w / h
-    camera.setViewOffset(w, h, w > 760 ? -Math.min(145, w * 0.105) : 0, 0, w, h)
+    camera.setViewOffset(w, h, !walker.active && w > 760 ? -Math.min(145, w * 0.105) : 0, 0, w, h)
     camera.updateProjectionMatrix()
   }
   resize()
@@ -231,7 +266,7 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
       p.z,
       p.distance,
       overhead ? 0 : p.angle,
-      overhead ? 0.001 : p.id === 'kellera' ? 0.65 : 1.03,
+      overhead ? 0.001 : p.id === 'kellera' ? 0.65 : p.id === 'metro' ? 1.23 : 1.03,
       false,
       p.pinHeight * 0.35,
     )
@@ -293,6 +328,14 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
   })
   observer.observe(canvas)
   function tick(now: number) {
+    if (walker.active) {
+      if (walker.tick(now) || changed) {
+        renderer.render(scene, camera)
+        changed = false
+        return true
+      }
+      return false
+    }
     if (flight) {
       const f = flight,
         q = Math.min(1, (now - f.start) / f.duration),
@@ -330,23 +373,55 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
     }
     return false
   }
+  let evening = false
+  const atmosphere = () => {
+    const winter = cold.value === 1
+    hemi.color.set(evening ? '#c9b9cf' : winter ? '#e1edff' : '#fffdf7')
+    sun.color.set(evening ? '#ffc18a' : winter ? '#eaf3ff' : '#fff2df')
+    ;(scene.fog as T.FogExp2).color.set(evening ? '#ad8e90' : winter ? '#cddce5' : '#bbc5c4')
+    sky.uniforms.night!.value = Number(evening)
+    sky.uniforms.cold!.value = cold.value
+    changed = true
+  }
   const dusk = (enabled: boolean) => {
+    evening = enabled
     trees.dusk(enabled)
     groundMaterial.color.set(enabled ? '#a996a7' : '#ffffff')
     distant.material.color.copy(groundMaterial.color)
-    hemi.color.set(enabled ? '#c9b9cf' : '#fffdf7')
     hemi.intensity = enabled ? 1.05 : 1.8
-    sun.color.set(enabled ? '#ffc18a' : '#fff2df')
     sun.intensity = enabled ? 1.25 : 1.65
-    for (const object of city.children.slice(1))
-      ((object as T.Mesh).material as T.MeshBasicMaterial).color.copy(groundMaterial.color)
-    ;(scene.fog as T.FogExp2).color.set(enabled ? '#ad8e90' : '#bbc5c4')
-    ;(scene.background as T.Color).copy((scene.fog as T.FogExp2).color)
-    changed = true
+    for (const mat of roofMaterials) mat.color.copy(groundMaterial.color)
+    atmosphere()
   }
   return {
     data,
     controls,
+    walker,
+    winter(on: boolean) {
+      cold.value = Number(on)
+      trees.winter(on)
+      atmosphere()
+    },
+    walk(on: boolean) {
+      if (on === walker.active) return
+      flight = null
+      if (on) {
+        controls.update()
+        previousCamera.copy(camera.position)
+        previousTarget.copy(controls.target)
+      }
+      controls.enabled = !on
+      walker.enable(on)
+      camera.fov = on ? 68 : 42
+      camera.near = on ? 0.07 : 1
+      if (!on) {
+        camera.position.copy(previousCamera)
+        controls.target.copy(previousTarget)
+        controls.update()
+      }
+      resize()
+      changed = true
+    },
     anchors,
     roadNames,
     project,
@@ -360,7 +435,7 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
       move(
         t.x,
         t.z,
-        T.MathUtils.clamp(controls.getDistance() * factor, 75, 1220),
+        T.MathUtils.clamp(controls.getDistance() * factor, 36, 1220),
         controls.getAzimuthalAngle(),
         controls.getPolarAngle(),
         false,
@@ -378,6 +453,7 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
       changed = true
     },
     setBuildings: (on: boolean) => {
+      metro.group.visible = on
       city.visible = on
       changed = true
     },

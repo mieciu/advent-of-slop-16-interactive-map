@@ -4,13 +4,17 @@
 
 A browser-based 3D neighbourhood map of Warsaw. Start at the triangle bounded by Sacharowa, Marymoncka and Żeromskiego. Select a landmark in the directory or on the map to fly to it. Drag to orbit, Shift-drag to pan and scroll to zoom. On a touchscreen, drag with one finger and pan or pinch with two.
 
+Choose **Summer** or **Winter** in the map toolbar. Winter simulates snow on the ground and rooftops, changes the sky and lighting, and replaces the leafy tree portraits with bare branches. Both seasons work in the aerial views and on foot.
+
+**GTA walk** starts on the plaza facing the southern Słodowiec metro entrance. Walk with WASD, turn with a mouse drag or the arrow keys, and use the movement pad and a second finger to look around on touchscreens. Walking follows ground elevations and stops at building footprints and pond boundaries. **Exit walk** or Escape restores the previous map camera.
+
 ## Coverage and expansion plan
 
 | Stage | Area | Geometry and checks |
 | --- | --- | --- |
 | 1 · Residential core | Słodowiec City, Sacharowa and Marymoncka 6 | Check street alignment and building outlines from overhead. Inspect the different roof levels, courtyard spaces and street-facing elevations at an oblique angle. |
 | 2 · Valley | Dolinka Marymoncka and the Marymoncka crossing | Carry the same metre coordinate system into the park. Sample ground and canopy separately. Compare the paths and valley floor to the aerial photograph with trees switched off. |
-| 3 · Ponds | Park Stawy Kellera | Preserve both pond outlines and the island. Check the banks at close range and verify the full route between all four landmarks without a scene reload. |
+| 3 · Ponds | Park Stawy Kellera | Preserve both pond outlines and the island. Check the banks at close range and verify the full route between the landmarks without a scene reload. |
 | Next expansion | One adjoining block at a time | Acquire an overlapping survey tile. Align the shared streets, terrain and building IDs at the seam. Validate roofs and façades against dated photographs before adding a landmark. Load distant tiles at lower detail and repeat the desktop and mobile checks. |
 
 The detailed area covers about 1.95 × 1.56 km and contains 2,084 mapped building volumes. Of these, 1,364 use matched LoD2 geometry, 46 use roof sections reconstructed from the surface survey, and 674 use simplified footprint extrusions. A wider aerial image provides context at its edges. The local scene uses metres east and south of 20.964° E, 52.277° N. Heights are metres relative to a 90 m elevation datum offset. Everything needed to explore is bundled with the site.
@@ -25,6 +29,8 @@ The detailed area covers about 1.95 × 1.56 km and contains 2,084 mapped buildin
 - Roof-image alignment uses local offsets on 176 volumes in the detailed centre. These correct for building lean in the aerial photograph.
 - The landmark façades are original reconstructions. References show Słodowiec City’s graphite and amber street panels and white courtyard frames, and the light cladding, black railings and glass screens at Marymoncka. [Słodowiec City photographs](https://budowaroku.pl/pdf/Budowa_Roku_2015_katalog.pdf#page=20) · [Marymoncka construction photographs](https://www.modzelewskirodek.com.pl/marnymoncka/) · [Apartamenty Marymoncka](https://www.apartamentymarymoncka.pl/)
 - Willa Aero and Willa Fiore use materials based on their developers’ references. [Willa Aero](https://www.cornatti.pl/willa-aero/) · [Willa Fiore](https://modernbau.pl/investments/willa-fiore-stare-bielany/)
+- Both Słodowiec metro pavilions follow their individual OSM outlines and the 2025 roof-height profiles. The entry, fascia, glazing and stone textures are rectified and cropped adaptations of *Metro słodowiec1.JPG* by Adamon, 23 April 2008. The door texture also mirrors an unobstructed door leaf. These historic photographic details are used on both reconstructions. [Entrance photograph](https://commons.wikimedia.org/wiki/File:Metro_s%C5%82odowiec1.JPG) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- The winter atlas uses the same tree models and camera angles with the leaf materials hidden. The seasonal snow cover is illustrative.
 - Tree portraits were rendered from CC0 models at three viewing angles. They represent the observed canopy distribution. Species and individual branch arrangements are illustrative. [Tree Small 02](https://polyhaven.com/a/tree_small_02) · [Island Tree 01](https://polyhaven.com/a/island_tree_01)
 - Local typefaces are Barlow Condensed and DM Sans under the SIL Open Font License. [Barlow Condensed](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) · [DM Sans](https://github.com/google/fonts/tree/main/ofl/dmsans)
 
@@ -46,4 +52,4 @@ Run `python scripts/build_roofs.py INPUT/dsm CITYGML_DIRECTORY` after refreshing
 
 Built with TypeScript, Three.js and Vite by Codex (GPT-6.2 Astra) in T3 Code, with specialist Codex agents for building geometry, façades and alignment. The renderer batches the neighbourhood into shared meshes and uses instanced tree portraits so the city can run directly on GitHub Pages.
 
-The Codex session counters at 2026-12-16 11:18 UTC, including the three building specialists, recorded 46,975,897 input tokens (46,567,958 cached) and 108,291 output tokens through the release build.
+The Codex session counters at 2026-12-16 13:53 UTC, including the three building specialists, recorded 58,260,534 input tokens (57,752,712 cached) and 131,474 output tokens through the release build.

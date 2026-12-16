@@ -16,21 +16,24 @@ app.innerHTML = `
   <div class="location"><span class="eyebrow"><i></i>Warsaw <b>/</b> Bielany</span><h1>Serek<br/>Słodowiecki<span>.</span></h1>
     <div class="coordinates">52.2761° N <span>/</span> 20.9629° E</div>
   </div>
-  <button class="section-title" id="list-toggle" aria-expanded="true" aria-controls="place-list"><span>${icon('pin')} Landmarks</span><span class="count">04</span>${icon('down')}</button>
+  <button class="section-title" id="list-toggle" aria-expanded="true" aria-controls="place-list"><span>${icon('pin')} Landmarks</span><span class="count">${String(places.length).padStart(2, '0')}</span>${icon('down')}</button>
   <div id="place-list">${places.map((p, i) => `<button class="place" data-index="${i}"><span class="place-icon">${icon(p.icon)}</span><span><strong>${p.name}</strong><small>${p.category}</small></span><span class="fly">${icon('arrow')}</span></button>`).join('')}</div>
 </aside>
-<div class="view-tools"><div class="view-switch"><button id="perspective" aria-pressed="true">${icon('orbit')}<span>3D view</span></button><button id="overhead" aria-pressed="false">${icon('grid')}<span>Overhead</span></button></div>
+<div class="view-tools"><div class="view-switch"><button id="perspective" aria-label="3D view" aria-pressed="true">${icon('orbit')}<span>3D view</span></button><button id="overhead" aria-label="Overhead view" aria-pressed="false">${icon('grid')}<span>Overhead</span></button><button id="walk" disabled aria-label="GTA walk" title="Walk at street level" aria-pressed="false">${icon('walk')}<span>GTA walk</span></button></div>
 <button id="layers" aria-expanded="false" aria-controls="layer-panel" title="Map layers" aria-label="Map layers">${icon('layers')}</button>
+<div class="season-switch" role="group" aria-label="Season"><button id="summer" aria-pressed="true">${icon('sun')} Summer</button><button id="winter" aria-pressed="false">${icon('snow')} Winter</button></div>
 <div id="layer-panel" class="popover" hidden><h3>Map layers</h3><label><input id="labels" type="checkbox" checked/>Landmark labels</label><label><input id="streets" type="checkbox" checked/>Street names</label><label><input id="buildings" type="checkbox" checked/>3D buildings</label><label><input id="canopy" type="checkbox" checked/>Tree canopy</label><label><input id="dusk" type="checkbox"/>Dusk lighting</label></div></div>
 <div class="navigation"><button id="north" title="Face north" aria-label="Face north"><span>N</span><i></i></button><div class="zoom">${button('zoom-in', 'Zoom in', 'plus')}${button('zoom-out', 'Zoom out', 'minus')}</div>${button('home', 'District overview', 'home')}</div>
 <div id="detail" class="popover" hidden></div>
 <div class="radar"><div class="radar-head"><span>${icon('cross')} Overview</span><small>N ↑</small></div><canvas id="mini" width="370" height="160" title="Click to move around the district" aria-label="District overview locator"></canvas></div>
+<div id="walk-pad" aria-label="Touch movement pad"><i></i></div>
+<div class="walk-guide"><span>${icon('walk')} Street level</span><span class="key-guide">WASD to walk · Drag to look</span><span class="pad-guide">Use the pad to walk · Drag to look</span><button id="exit-walk">Exit walk</button></div>
 <div class="map-status" aria-live="polite">Loading neighbourhood…</div>
 <footer><span class="source"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> · <a href="https://www.geoportal.gov.pl/">GUGiK</a></span><span class="gesture">${icon('mouse')}Drag to orbit <i></i> Shift + drag to pan <i></i> Scroll to zoom</span><span class="touch-help">Drag to orbit · Pinch to zoom</span><button id="about">${icon('info')} Map info</button></footer>
 </section>
 <dialog id="info"><header><span class="eyebrow">District Atlas</span>${button('dismiss', 'Close information', 'close')}</header><h2>About this map</h2><p>A true-scale browser reconstruction of the neighbourhood around Serek Słodowiecki. Ground and rooftop imagery come from Polish aerial surveys. Surveyed roof shapes and heights are combined with mapped footprints. Słodowiec City and Marymoncka 6 have façades reconstructed from photographs. Other façade details are approximate.</p>
 <h3>Explore</h3><p>Select a landmark to fly there. Drag to orbit, Shift-drag or right-drag to pan, and scroll to zoom. On touchscreens, use two fingers to pan and pinch. Use the arrow keys on the map to pan.</p>
-<h3>Map data</h3><p>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://www.geoportal.gov.pl/">GUGiK / Geoportal</a> orthophotography and elevation. Roof geometry adapts the GUGiK Warsaw 2017 LoD2 models, matched to a 2025 surface survey. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></dialog>`
+<h3>Street level and seasons</h3><p>GTA walk starts outside the southern metro pavilion. Use WASD to move, or the on-screen pad on touch devices. Drag to look around. Escape returns to the map. Winter shows simulated snow and leafless trees using the same survey geometry.</p><h3>Map data</h3><p>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://www.geoportal.gov.pl/">GUGiK / Geoportal</a> orthophotography and elevation. Roof geometry adapts the GUGiK Warsaw 2017 LoD2 models, matched to a 2025 surface survey. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Metro entrance textures adapted from <a href="https://commons.wikimedia.org/wiki/File:Metro_s%C5%82odowiec1.JPG">Adamon’s photograph</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</p></dialog>`
 const el = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E
 const canvas = el<HTMLCanvasElement>('scene'),
   mini = el<HTMLCanvasElement>('mini'),
@@ -60,6 +63,7 @@ const placeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.p
 placeButtons.forEach((b, i) => (b.onclick = () => select(i)))
 function select(i: number) {
   const p = places[i]!
+  if (world?.walker.active) setWalk(false)
   selected = i
   placeButtons.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)))
   pins.forEach((pin, j) => pin.classList.toggle('active', i === j))
@@ -75,16 +79,68 @@ function select(i: number) {
 }
 function updateMode(top: boolean) {
   overhead = top
-  el('perspective').setAttribute('aria-pressed', String(!top))
+  el('perspective').setAttribute('aria-pressed', String(!top && !world?.walker.active))
   el('overhead').setAttribute('aria-pressed', String(top))
 }
 el('perspective').onclick = () => {
+  if (world?.walker.active) setWalk(false)
   updateMode(false)
   world?.changeView(false)
 }
 el('overhead').onclick = () => {
+  if (world?.walker.active) setWalk(false)
   updateMode(true)
   world?.changeView(true)
+}
+let cold = false
+function season(on: boolean) {
+  cold = on
+  world?.winter(on)
+  el('winter').setAttribute('aria-pressed', String(on))
+  el('summer').setAttribute('aria-pressed', String(!on))
+  if (world?.walker.active) canvas.focus({ preventScroll: true })
+}
+el('winter').onclick = () => season(true)
+el('summer').onclick = () => season(false)
+function setWalk(on: boolean) {
+  if (!world) return
+  world.walk(on)
+  document.body.classList.toggle('walking', on)
+  el('walk').setAttribute('aria-pressed', String(on))
+  el('detail').hidden = true
+  showLayers(false)
+  updateMode(on ? false : world.controls.getPolarAngle() < 0.1)
+  if (!on) el('walk').focus()
+}
+el('walk').onclick = () => setWalk(!world?.walker.active)
+el('exit-walk').onclick = () => setWalk(false)
+const pad = el('walk-pad')
+let padPointer = -1
+function movePad(e: PointerEvent) {
+  const box = pad.getBoundingClientRect(),
+    radius = box.width * 0.36
+  const dx = (e.clientX - box.left - box.width / 2) / radius,
+    dy = (e.clientY - box.top - box.height / 2) / radius
+  const len = Math.max(1, Math.hypot(dx, dy))
+  world?.walker.stick(dx / len, dy / len)
+  pad.style.setProperty('--dx', (dx / len) * radius + 'px')
+  pad.style.setProperty('--dy', (dy / len) * radius + 'px')
+}
+pad.onpointerdown = (e) => {
+  if (padPointer !== -1) return
+  e.preventDefault()
+  padPointer = e.pointerId
+  pad.setPointerCapture(e.pointerId)
+  movePad(e)
+}
+pad.onpointermove = (e) => {
+  if (e.pointerId === padPointer) movePad(e)
+}
+pad.onlostpointercapture = () => {
+  padPointer = -1
+  world?.walker.stick(0, 0)
+  pad.style.setProperty('--dx', '0px')
+  pad.style.setProperty('--dy', '0px')
 }
 el('north').onclick = () => world?.north()
 el('zoom-in').onclick = () => world?.zoom(0.75)
@@ -110,6 +166,7 @@ document.addEventListener('pointerdown', (e) => {
 })
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if (world?.walker.active && !info.open) setWalk(false)
     showLayers(false)
     el('detail').hidden = true
   }
@@ -130,7 +187,7 @@ info.onclick = (e) => {
   if (e.target === info) info.close()
 }
 canvas.onkeydown = (e) => {
-  if (!world) return
+  if (!world || world.walker.active) return
   const t = world.controls.target,
     delta = world.controls.getDistance() * 0.13
   const offsets: Record<string, [number, number]> = {
@@ -251,6 +308,8 @@ async function start() {
       el('road-labels').append(tag)
       return tag
     })
+    el<HTMLButtonElement>('walk').disabled = false
+    map.winter(cold)
     map.setTrees(el<HTMLInputElement>('canopy').checked)
     map.setBuildings(el<HTMLInputElement>('buildings').checked)
     map.dusk(el<HTMLInputElement>('dusk').checked)
@@ -259,6 +318,11 @@ async function start() {
     status.hidden = true
     const render = (now: number) => {
       if (map.tick(now)) {
+        if (map.walker.active) {
+          drawMini(map.walker.position.x, map.walker.position.y, map.walker.yaw)
+          requestAnimationFrame(render)
+          return
+        }
         const rect = canvas.getBoundingClientRect(),
           placed: { x: number; y: number }[] = []
         const order = [...pins.keys()].sort((a, b) => (b === selected ? 1 : 0) - (a === selected ? 1 : 0))

@@ -5,12 +5,14 @@ type Crown = [number, number, number, number, number, number]
 // Each quad uses a viewpoint-dependent portrait rendered from a detailed tree mesh.
 // Its world-space height, width and position come from the surface survey.
 export async function makeTrees() {
-  const [atlas, response] = await Promise.all([
+  const [atlas, branches, response] = await Promise.all([
     new T.TextureLoader().loadAsync('./map/crowns.webp'),
+    new T.TextureLoader().loadAsync('./map/branches.webp'),
     fetch('./map/trees.json'),
   ])
   if (!response.ok) throw Error('Tree canopy data unavailable')
   const trees: Crown[] = await response.json()
+  branches.colorSpace = T.SRGBColorSpace
   atlas.colorSpace = T.SRGBColorSpace
   const plane = new T.PlaneGeometry(1, 1)
   const quads = new T.InstancedBufferGeometry()
@@ -29,7 +31,7 @@ export async function makeTrees() {
   quads.setAttribute('appearance', new T.InstancedBufferAttribute(new Float32Array(appearances), 3))
   quads.instanceCount = trees.length
   const material = new T.ShaderMaterial({
-    uniforms: { atlas: { value: atlas }, evening: { value: 0 } },
+    uniforms: { atlas: { value: atlas }, cold: { value: 0 }, evening: { value: 0 } },
     vertexShader: `
       attribute vec3 center, appearance;
       attribute vec2 dims;
@@ -47,13 +49,13 @@ export async function makeTrees() {
         daylight=appearance.y;variation=appearance.z;depth=-mv.z;
       }`,
     fragmentShader: `
-      uniform sampler2D atlas; uniform float evening;
+      uniform sampler2D atlas; uniform float evening,cold;
       varying vec2 treeUV; varying float daylight, variation, depth;
       void main() {
         vec4 leaf=texture2D(atlas,treeUV);
-        if(leaf.a<.32)discard;
+        if(leaf.a<mix(.32,.14,cold))discard;
         vec3 tint=mix(vec3(.95,1.14,.91),vec3(1.16,1.17,.92),variation);
-        vec3 color=leaf.rgb*tint*daylight*1.52;
+        vec3 color=leaf.rgb*mix(tint,vec3(1.05,1.10,1.16),cold)*daylight*1.52;
         color*=mix(vec3(1.),vec3(.69,.54,.67),evening);
         color=mix(color,mix(vec3(.59,.62,.56),vec3(.42,.28,.32),evening),1.-exp(-pow(depth*.00032,2.)));
         gl_FragColor=vec4(color,1.);
@@ -64,6 +66,10 @@ export async function makeTrees() {
   object.frustumCulled = false
   return {
     object,
+    winter(on: boolean) {
+      material.uniforms.atlas!.value = on ? branches : atlas
+      material.uniforms.cold!.value = Number(on)
+    },
     dusk: (on: boolean) => {
       material.uniforms.evening!.value = on ? 1 : 0
     },

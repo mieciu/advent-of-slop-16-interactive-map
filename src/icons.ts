@@ -1,4 +1,8 @@
 const paths: Record<string, string> = {
+  train:
+    '<rect x="5" y="3" width="14" height="15" rx="4"/><path d="M5 11h14M12 5v6M7 21l2-3m8 3-2-3M8 14h1m6 0h1"/>',
+  walk: '<circle cx="14" cy="4" r="2"/><path d="m7 13 3-5 4-1 2 5 4 2m-7-6-2 7 4 3 2 4m-6-8-2 5-4 3"/>',
+  snow: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-1-1-4m13 9-4 1 1 4M7 19l1-4-4-1m13-9-1 4 4 1"/>',
   atlas: '<path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
   city: '<path d="M3 21V8h7v13m0-16 8-2v18M1 21h21M6 11v1m0 3v1m7-8v1m2-2v1m-2 4v1m2-2v1m-2 4v1m2-2v1"/>',
   block: '<path d="M4 21V7l8-4 8 4v14H4Zm0-14 8 4 8-4M12 11v10M7 11v2m0 2v2m9-6v2m0 2v2"/>',
