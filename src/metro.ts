@@ -32,7 +32,15 @@ export async function makeMetro(floor: (x: number, z: number) => number, aerial:
     T.MeshLambertMaterial,
     T.MeshLambertMaterial,
   ]
-  const metal = new T.MeshLambertMaterial({ color: '#b8babc' }),
+  const cladding = await loader.loadAsync('./map/street/metal.webp')
+  cladding.colorSpace = T.SRGBColorSpace
+  cladding.anisotropy = 8
+  const metal = new T.MeshPhongMaterial({
+      map: cladding,
+      color: '#e5e5e5',
+      specular: '#555b60',
+      shininess: 28,
+    }),
     trim = new T.MeshLambertMaterial({ color: '#777c7d' })
   const sill = new T.MeshLambertMaterial({ color: '#9e9a92' }),
     reveal = new T.MeshLambertMaterial({ color: '#464a49' })

@@ -1,5 +1,7 @@
 """Bake the baseline neighbourhood assets. Input layout and image bounds are listed in README.md."""
 
+from walk_surfaces import bake_walk_surfaces
+
 import argparse
 import json
 import re
@@ -351,6 +353,8 @@ save(
     "map.json",
     dict(bounds=[x0, z0, x1, z1], size=[NX, NZ], streets=streets, water=water),
 )
+(OUT / "street").mkdir(exist_ok=True)
+bake_walk_surfaces(ways, rels, tags, line, relation_poly, (x0, z0, x1, z1), OUT / "street" / "surfaces.png")
 # Decimetres above 90 m in little-endian 16-bit integers. Keep terrain separate for picking and camera anchors.
 np.rint((surface - 90) * 10).astype("<i2").tofile(OUT / "surface.bin")
 np.rint((dtm[::5, ::5] - 90) * 10).astype("<i2").tofile(OUT / "ground.bin")

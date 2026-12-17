@@ -2,7 +2,8 @@ import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { decodeRoofSurvey, type RoofSurvey } from './roofGeometry'
 import { facadePaint, roofPhotoOffset } from './buildingCorrections'
-import { createFacades } from './facades'
+import { streetSurface } from './streetSurface'
+import { createFacades, type FacadePhotos } from './facades'
 import { makeMetro, isPavilion } from './metro'
 import { winterSurface } from './seasons'
 import { streetWalk } from './walk'
@@ -47,6 +48,7 @@ function buildCity(
   core: T.Texture,
   bounds: MapData['bounds'],
   survey: RoofSurvey,
+  photos: FacadePhotos,
 ) {
   // Paint samples and local photo offsets belong to this particular footprint revision.
   const registered = survey.footprintRevision === 3567308005
@@ -70,7 +72,7 @@ function buildCity(
       }
   }
   const group = new T.Group()
-  group.add(createFacades(buildings, survey, registered ? facadePaint : undefined, custom))
+  group.add(createFacades(buildings, photos, survey, registered ? facadePaint : undefined, custom))
   roofs.forEach((batch, i) =>
     group.add(mesh(batch, new T.MeshBasicMaterial({ map: i ? core : aerial, side: T.DoubleSide }))),
   )
@@ -98,7 +100,21 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
     t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
     return t
   }
-  const [data, buildings, surface, ground, aerial, core, context, trees, rawRoofs] = await Promise.all([
+  const images = new T.ImageLoader()
+  const [
+    data,
+    buildings,
+    surface,
+    ground,
+    aerial,
+    core,
+    context,
+    trees,
+    rawRoofs,
+    frontage,
+    plaster,
+    skyPhoto,
+  ] = await Promise.all([
     json<MapData>('map.json'),
     json<Building[]>('buildings.json'),
     heights('surface'),
@@ -108,6 +124,9 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
     texture('context'),
     makeTrees(),
     binary('roofs'),
+    images.loadAsync('./map/street/frontage.webp'),
+    images.loadAsync('./map/street/plaster.webp'),
+    texture('street/sky'),
   ])
   const [x0, z0, x1, z1] = data.bounds,
     [nx, nz] = data.size
@@ -135,7 +154,10 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
   const sun = new T.DirectionalLight('#fff2df', 1.65)
   sun.position.set(-500, 650, 300)
   scene.add(sun)
-  const city = buildCity(buildings, aerial, core, data.bounds, decodeRoofSurvey(rawRoofs, buildings))
+  const city = buildCity(buildings, aerial, core, data.bounds, decodeRoofSurvey(rawRoofs, buildings), {
+    frontage,
+    plaster,
+  })
   const [metro, paving] = await Promise.all([
     makeMetro(floor, core),
     textures.loadAsync('./map/metro-paving.png'),
@@ -144,8 +166,8 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
   const roofMaterials = city.children.slice(1).map((obj) => (obj as T.Mesh).material as T.MeshBasicMaterial)
   roofMaterials.push(metro.roof)
   for (const mat of roofMaterials) winterSurface(mat, cold, true)
-  const sky = makeSky()
-  scene.add(city, metro.group, sky.mesh, trees.object, makePonds(data.water, floor))
+  const sky = makeSky(skyPhoto)
+  scene.add(city, metro.group, sky.mesh, trees.object, makePonds(data.water, floor, sky.uniforms))
   const walker = streetWalk(canvas, camera, data, buildings, floor)
   const previousCamera = new T.Vector3(),
     previousTarget = new T.Vector3()
@@ -178,23 +200,12 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
         float edge=min(min(cuv.x,1.0-cuv.x),min(cuv.y,1.0-cuv.y));
         diffuseColor.rgb=mix(diffuseColor.rgb, diffuse*texture2D(corePhoto,vec2(cuv.x,1.0-cuv.y)).rgb,smoothstep(0.0,0.015,edge));
       }
-      vec2 puv=(worldXZ-vec2(-379.,-81.))/vec2(225.,197.);
-      if(all(greaterThan(puv,vec2(0.))) && all(lessThan(puv,vec2(1.)))) {
-        float nearView=1.-smoothstep(20.,100.,length(cameraPosition.xz-worldXZ)+abs(cameraPosition.y-8.));
-        float mixPave=nearView*texture2D(pavingMask,vec2(puv.x,1.-puv.y)).r;
-        vec2 tile=vec2(dot(worldXZ,vec2(.602,-.798)),dot(worldXZ,vec2(.798,.602)))/vec2(.23,.115);
-        tile.x+=.5*mod(floor(tile.y),2.);
-        vec2 gap=min(fract(tile),1.-fract(tile)), fw=max(fwidth(tile),vec2(.015));
-        vec2 edges=smoothstep(vec2(.012),.04+fw,gap);
-        float joint=mix(1.,edges.x*edges.y,1.-smoothstep(.2,1.3,max(fw.x,fw.y)));
-        float speck=fract(sin(dot(mod(floor(tile),300.),vec2(12.9,37.7)))*4375.5);
-        float shade=clamp(dot(diffuseColor.rgb,vec3(.21,.72,.07))+.34,.42,1.);
-        diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*vec3(.65,.62,.56)*shade*(.86+.13*speck)*(.76+.24*joint),mixPave);
-      }`,
+      vec3 streetPhoto = diffuseColor.rgb / max(diffuse, vec3(.001));`,
       )
   }
   groundMaterial.name = 'local'
   winterSurface(groundMaterial, cold, false)
+  const setStreetDetail = streetSurface(groundMaterial, renderer)
   scene.add(new T.Mesh(terrain, groundMaterial))
   const outer = new T.PlaneGeometry(0.104 * 68260, 0.056 * 111270)
   outer.rotateX(-Math.PI / 2)
@@ -412,6 +423,9 @@ export async function makeWorld(canvas: HTMLCanvasElement) {
       }
       controls.enabled = !on
       walker.enable(on)
+      setStreetDetail(on, () => {
+        changed = true
+      })
       camera.fov = on ? 68 : 42
       camera.near = on ? 0.07 : 1
       if (!on) {

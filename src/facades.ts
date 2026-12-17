@@ -33,63 +33,67 @@ const unitUVs: [UV, UV, UV, UV] = [
 
 // Compose storeys from the visible cladding, opening and spandrel proportions.
 // Bottom row of the canvas is the ground storey in Three's texture coordinates.
-function paintSkin(skin: Skin) {
+export type FacadePhotos = { frontage: HTMLImageElement; plaster: HTMLImageElement }
+
+function paintSkin(skin: Skin, photos: FacadePhotos) {
   const c = document.createElement('canvas')
-  const pixelsPerBay = 64
+  const pixelsPerBay = window.innerWidth < 700 ? 88 : 128
   c.width = columns * pixelsPerBay
   c.height = rows * pixelsPerBay
   const g = c.getContext('2d')!
   g.scale(pixelsPerBay / tile, pixelsPerBay / tile)
+  let wearX = 0,
+    wearY = 0
   const rect = (x: number, y: number, w: number, h: number, fill: string) => {
     g.fillStyle = fill
     g.fillRect(x, y, w, h)
+    if (w === tile && h === tile) {
+      g.save()
+      g.globalCompositeOperation = 'multiply'
+      g.globalAlpha = 0.3
+      g.drawImage(photos.plaster, wearX, wearY, 190, 190, x, y, w, h)
+      g.restore()
+    }
   }
-  const glazing = (x: number, y: number, w: number, h: number, frame: string, seed: number) => {
+  function photograph(cell: number, x: number, y: number, w: number, h: number) {
+    g.drawImage(photos.frontage, (cell % 4) * 192, Math.floor(cell / 4) * 192, 192, 192, x, y, w, h)
+  }
+  function glazing(x: number, y: number, w: number, h: number, frame: string, seed: number) {
+    // Recess, frame, glass and sill have separate edges at pedestrian scale.
+    rect(x - 1.4, y - 1.2, w + 2.8, h + 3.8, '#b8b6ae')
     rect(x, y, w, h, frame)
-    const inset = 2.8
-    const light = seed % 9
-    const shade = g.createLinearGradient(x, y, x + w * 0.27, y + h)
-    shade.addColorStop(0, `rgb(${69 + light * 3},${87 + light * 3},${103 + light * 3})`)
-    shade.addColorStop(0.63, `rgb(${98 + light * 3},${109 + light * 3},${111 + light * 3})`)
-    shade.addColorStop(1, `rgb(${52 + light * 2},${65 + light * 2},${64 + light * 2})`)
-    g.fillStyle = shade
-    g.fillRect(x + inset, y + inset, w - inset * 2, h - inset * 2)
-    if (seed % 4 === 1) rect(x + inset, y + inset, (w - inset * 2) * 0.35, h - inset * 2, '#c2c2b9')
-    if (w > 34) rect(x + w * 0.52, y + 1, 2.5, h - 2, frame)
-    rect(x + inset, y + inset, w - inset * 2, 2.5, '#43494b')
+    photograph(8 + (seed % 3), x + 2.6, y + 2.6, w - 5.2, h - 5.2)
+    if (w > 34) rect(x + w * 0.52, y + 1, 2, h - 2, frame)
+    const reveal = g.createLinearGradient(0, y + 2, 0, y + 10)
+    reveal.addColorStop(0, 'rgba(25,27,26,.42)')
+    reveal.addColorStop(1, 'rgba(25,27,26,0)')
+    g.fillStyle = reveal
+    g.fillRect(x + 2, y + 2, w - 4, 8)
+    rect(x - 1, y + h, w + 2, 1.4, '#a7a69f')
   }
   for (let floor = 0; floor < rows; floor++)
     for (let bay = 0; bay < columns; bay++) {
       g.save()
       g.translate(bay * tile, (rows - 1 - floor) * tile)
       const seed = bay * 41 + floor * 29 + 7
+      wearX = (seed * 7) % 190
+      wearY = (seed * 11) % 190
       if (skin === 'city' || skin === 'court') {
-        // The boulevard front alternates graphite frames, white bays and amber
-        // fibre-cement panels. The inner elevations have much quieter white bands.
         const street = skin === 'city'
-        const dark = street && bay < 5
-        const ochre = dark && (bay === (Math.floor(floor / 2) + 1) % 4 || (floor % 4 === 1 && bay === 3))
-        rect(0, 0, tile, tile, dark ? '#626772' : '#f1efec')
-        if (floor === 0) {
-          rect(0, 0, tile, tile, '#bab8b4')
-          glazing(7, 11, 82, 80, '#3f4547', seed)
-          rect(0, 0, tile, 8, '#898b89')
+        if (floor === 0 && street) {
+          rect(0, 0, tile, tile, '#767679')
+          photograph(11, 3, 10, 90, 83)
+          rect(0, 3, tile, 5, '#464a4d')
+          rect(0, 92, tile, 4, '#747573')
+        } else if (!street || bay >= 5) {
+          photograph(4 + ((bay + Math.floor(floor / 3)) % 4), 0, 0, tile, tile)
         } else {
-          const loggia = (bay + 1) % 3 !== 0
-          if (loggia) {
-            rect(7, 8, 82, 67, '#666966')
-            rect(11, 14, 73, 55, ochre ? '#c28a49' : '#b2aea5')
-            glazing(24, 18, 53, 48, '#564e49', seed)
-            rect(7, 8, 82, 8, '#585a59')
-            rect(7, 56, 82, 19, ochre ? '#e5a528' : '#9daaad')
-            rect(7, 55, 82, 2, '#d7dcda')
-            for (let k = 0; k < 4; k++) rect(7 + k * 27, 55, 1.3, 20, '#797e7b')
-          } else {
-            rect(7, 8, 82, 67, ochre ? '#e6a32d' : dark ? '#b7bdc2' : '#dedcda')
-            glazing(18, 15, 59, 48, '#655a51', seed)
-          }
-          if (ochre) rect(7, 75, 82, 15, '#eba932')
-          rect(0, 92, tile, 4, dark ? '#4f535d' : '#d5d4ce')
+          const opening = (bay + Math.floor(floor / 4)) % 4
+          const amber = bay === (Math.floor(floor / 2) + 1) % 4 || (floor % 4 === 1 && bay === 3)
+          let panel = 12 + opening
+          if (amber) panel = floor % 2 === 0 ? 0 : 3
+          else if (opening === 1 && floor % 3 === 1) panel = 1
+          photograph(panel, 0, 0, tile, tile)
         }
       } else if (skin === 'mary') {
         rect(0, 0, tile, tile, '#f3f1e9')
@@ -353,6 +357,7 @@ const white = new THREE.Color('#ffffff')
 const plaster = ['#e7e5df', '#e8e4d7', '#d6d8d6', '#e8e2d5', '#d6cbbd', '#e2ddcc']
 export function createFacades(
   buildings: Building[],
+  photos: FacadePhotos,
   survey?: Survey,
   facadePaint?: (index: number) => string | undefined,
   custom?: ReadonlySet<number>,
@@ -461,7 +466,7 @@ export function createFacades(
     })
     group.add(new THREE.Mesh(geometry, material))
   }
-  batches.forEach((batch, skin) => addMesh(batch, paintSkin(skin)))
+  batches.forEach((batch, skin) => addMesh(batch, paintSkin(skin, photos)))
   addMesh(solidDetails, null, true)
   return group
 }
